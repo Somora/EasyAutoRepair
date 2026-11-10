@@ -91,13 +91,15 @@ end
 
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
+        self.load_addon()
+
+    def load_addon(self, api_setup="", toc="EasyAutoRepair.toc"):
         self.lua = LuaRuntime()
         self.lua.execute(FIXTURE)
-        for name in (
-            "EasyAutoRepair.lua", "EasyAutoRepair_Providers.lua",
-            "EasyAutoRepair_Repair.lua", "EasyAutoRepair_Popup.lua", "EasyAutoRepair_Commands.lua",
-        ):
-            self.lua.execute(ROOT.joinpath(name).read_text(encoding="utf-8-sig"), "EasyAutoRepair")
+        self.lua.execute(api_setup)
+        for name in (ROOT / toc).read_text(encoding="utf-8-sig").splitlines():
+            if name and not name.startswith("#"):
+                self.lua.execute(ROOT.joinpath(name).read_text(encoding="utf-8-sig"), "EasyAutoRepair")
         self.lua.execute('frames[1].OnEvent(nil, "ADDON_LOADED", "EasyAutoRepair")')
 
     def check(self, code):
@@ -167,6 +169,20 @@ class RuntimeTests(unittest.TestCase):
             assert(#messages == 0)
             Advance(0.1)
             assert(messages[1]:find("Repaired with personal funds for 100", 1, true))
+        ''')
+
+    def test_forever_toc_repairs_and_formats_without_legacy_coin_api(self):
+        self.load_addon('''
+            GetCoinTextureString = nil
+            C_CurrencyInfo = { GetCoinTextureString = function(cost) return "coins:" .. cost end }
+        ''', toc="EasyAutoRepair_Camelot.toc")
+        self.check('''
+            Emit("PLAYER_LOGIN")
+            SlashCmdList.EASYAUTOREPAIR("status")
+            Emit("MERCHANT_SHOW")
+            Advance(0.1)
+            assert(#repairCalls == 1 and not repairCalls[1] and repairCost == 0)
+            assert(messages[#messages]:find("Repaired with personal funds for coins:100", 1, true))
         ''')
 
     def test_insufficient_personal_funds(self):

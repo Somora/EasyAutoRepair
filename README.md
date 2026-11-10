@@ -2,7 +2,7 @@
 
 **EasyAutoRepair** is a lightweight World of Warcraft addon that automatically repairs your equipment when visiting a vendor. It uses guild funds first when available, falls back to your own money when needed, and remembers your preference between sessions.
 
-Current release: `1.14`
+Current release: `1.15`
 
 Retail interface target: `120105` (WoW `12.1.5`).
 
@@ -59,17 +59,16 @@ The Forever client uses `EasyAutoRepair_Camelot.toc` with interface `16001`
 as the other supported clients. Guild funds are used only when the client offers
 guild bank repairs; otherwise the addon uses personal funds.
 
-For the Forever beta, copy the `EasyAutoRepair` folder into
-`World of Warcraft/_classic_beta_/Interface/AddOns/`, then restart the client.
-For other installations, use the `Interface/AddOns/` directory inside the
-Forever client folder. Keep the addon folder named `EasyAutoRepair`.
+For Forever live, copy the `EasyAutoRepair` folder into
+`World of Warcraft/_forever_/Interface/AddOns/`, then restart the client.
+Keep the addon folder named `EasyAutoRepair`.
 
 The compatibility changes have not yet been tested in the Forever client.
 To verify them, enable Lua errors with `/console scriptErrors 1`, check
 `/ear status`, and visit a repair vendor with damaged gear. Check personal
 repairs, insufficient funds, guild repairs when available, and the provider
 popup with compatible ElvUI/Zygor versions. Use `/reload` and log out/in to
-verify that your settings persist. Beta interface versions may change; check
+verify that your settings persist. If the addon is marked out of date, check
 the installed version with `/dump select(4, GetBuildInfo())`.
 
 ---

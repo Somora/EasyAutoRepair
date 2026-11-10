@@ -1,6 +1,10 @@
 # EasyAutoRepair Changelog
 All notable changes to this project will be documented in this file.
 
+## Version 1.15 (2026-11-10):
+- Use `C_CurrencyInfo.GetCoinTextureString` for repair messages on Forever and retain the legacy formatter for older clients.
+- Update installation instructions for the live Forever client.
+
 ## Version 1.14 (2026-10-23):
 - Wait for a confirmed durability/cost update or a known guild refusal before falling back to personal funds.
 - Report repair success only after a durability update confirms a lower repair cost.

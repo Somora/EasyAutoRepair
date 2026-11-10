@@ -11,7 +11,7 @@ not an in-client certification. The linked branches can change.
 | --- | --- | --- |
 | Bootstrap | `CreateFrame`, `RegisterEvent`, `SetScript`, `ADDON_LOADED`, `PLAYER_LOGIN`, `MERCHANT_SHOW`, `MERCHANT_CLOSED`, `PLAYER_LEAVING_WORLD` | No migration identified for the events and plain addon frames used here. |
 | Addon detection | `C_AddOns.IsAddOnLoaded`, legacy `IsAddOnLoaded` fallback | Modern namespace already preferred; configuration access is guarded by engine/database table checks. The modern API can report loaded-or-loading in its first return, so detection alone is not proof a provider is initialized. |
-| Repairs | `CanMerchantRepair`, `GetRepairAllCost`, `RepairAllItems`, `GetMoney`, `GetCoinTextureString`, `UPDATE_INVENTORY_DURABILITY`, `UI_ERROR_MESSAGE` | No namespace migration identified. The new repair module observes outcomes instead of assuming immediate success. |
+| Repairs | `CanMerchantRepair`, `GetRepairAllCost`, `RepairAllItems`, `GetMoney`, `C_CurrencyInfo.GetCoinTextureString`, `UPDATE_INVENTORY_DURABILITY`, `UI_ERROR_MESSAGE` | The repair module observes outcomes. The Forever follow-up below corrects the coin formatter namespace. |
 | Guild funds | `IsInGuild`, optional `CanGuildBankRepair` | Existing capability guard handles clients without guild repair support. |
 | Popup | `StaticPopupDialogs`, `StaticPopup_Show`, `StaticPopup_Visible` | Fixed the callback signature and popup lifecycle issues below. `OnAlt` remains supported by the legacy callback path; this addon does not enable `selectCallbackByIndex`. |
 | Commands | `SlashCmdList`, `SLASH_EASYAUTOREPAIR1`, `strtrim`, `strlower`, `strmatch` | No migration identified for the calls used here. Input comes from slash commands, not combat APIs. |
@@ -118,3 +118,18 @@ with the providers, so errors can be attributed. Turn logging off afterward with
 - [Blizzard merchant UI source mirror](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua): merchant and repair globals still used by the UI.
 - [Blizzard addon API declarations](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_APIDocumentationGenerated/AddOnsDocumentation.lua): modern addon detection and loading events.
 - [ElvUI repair implementation](https://github.com/tukui-org/ElvUI/blob/main/ElvUI/Game/Shared/Modules/Misc/Misc.lua): profile modes, delayed repair reporting, and error-based fallback.
+
+## Forever live follow-up (2026-11-10)
+
+Verified the published 1.14 ZIP contains the Camelot TOC (`16001`) and all five
+Lua modules. The [Forever merchant UI](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml)
+uses the same repair and durability APIs, and the
+[Forever popup implementation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua)
+supports the callback signatures and Escape behavior used by the addon.
+
+The [Forever currency API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/CurrencyInfoDocumentation.lua)
+documents `C_CurrencyInfo.GetCoinTextureString`. The follow-up patch prefers
+that function and retains the legacy global as a fallback. All 34 Lua 5.1 tests
+passed, including loading the Camelot TOC and repairing with the legacy global
+absent. Live repair event timing, guild refusal codes, taint and third-party
+provider behavior still require an in-game check.

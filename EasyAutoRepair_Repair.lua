@@ -2,7 +2,7 @@ local addon = EasyAutoRepair
 
 local GetMoney = GetMoney
 local GetRepairAllCost = GetRepairAllCost
-local GetCoinTextureString = GetCoinTextureString
+local GetCoinTextureString = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetCoinTextureString
 local CanMerchantRepair = CanMerchantRepair
 local CanGuildBankRepair = CanGuildBankRepair
 local IsInGuild = IsInGuild
