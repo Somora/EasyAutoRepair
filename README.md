@@ -1,8 +1,8 @@
-﻿# EasyAutoRepair
+# EasyAutoRepair
 
 **EasyAutoRepair** is a lightweight World of Warcraft addon that automatically repairs your equipment when visiting a vendor. It uses guild funds first when available, falls back to your own money when needed, and remembers your preference between sessions.
 
-Addon version: `1.16`
+Addon version: `1.17`
 
 Retail interface target: `120107` (WoW `12.1.7`).
 
@@ -82,3 +82,35 @@ Pull requests and suggestions are welcome! Open an issue or PR to contribute.
 ## 📄 License
 
 This addon is released under the GPL-3.0 License.
+
+### Durability thresholds, caps and statistics
+
+- `/ear threshold 25` repairs only when at least one equipped repairable item is
+  at or below 25% durability. The default 100 retains the original repair-all
+  behavior (including repairable items in bags). Lower thresholds look only at
+  equipped items; unknown durability prevents automatic repairs.
+- `/ear cap 0.5` permits at most 0.5 personal gold per vendor visit; `/ear cap 0`
+  allows guild funds only. `/ear cap off` restores the default unlimited cap.
+  If the outstanding full repair costs more, personal fallback is skipped.
+- `/ear stats` shows session totals for confirmed guild and personal repairs.
+  The durability event, reduced repair quote, and matching personal-money
+  change are required before attributing cost. Gold paid by guild is confirmed
+  through durability and the unchanged personal balance.
+
+### Coordinated vendor visits (optional)
+
+When current versions of the Easy vendor addons are installed together, use
+`/evendor on` with the merchant closed to coordinate their automatic actions:
+EasySell, then EasyAutoRepair, then EasyRestock. `/evendor off` restores each
+addon's independent behavior. The command updates the settings of loaded
+participants only; repeat after installing a previously absent addon or on
+another character if needed. Coordination is off by default, does not enable
+any individual addon's automatic mode, and requires no additional library.
+It skips missing or disabled participants, stops on unconfirmed transactions,
+uncertain external providers, combat or merchant close, and prints one summary
+of confirmed proceeds and costs (including guild repair separately).
+An older installed Easy vendor addon or an unknown/active ElvUI or Zygor vendor
+provider prevents coordinated automatic actions; choose the appropriate
+internal providers or disable coordination. Other unrelated addon/player
+activity can still make attribution uncertain. Review any stopped transaction
+in-game rather than retrying blindly. Lua mocks are not live UI/taint tests.

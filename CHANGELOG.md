@@ -1,6 +1,13 @@
 # EasyAutoRepair Changelog
 All notable changes to this project will be documented in this file.
 
+## Version 1.17
+
+- Configurable equipped durability trigger and personal-gold limit per visit, retaining default behavior.
+- Confirmed personal/guild repair session statistics and stronger payment attribution.
+- Optional coordinated vendor visits with EasySell and EasyRestock.
+- Lua 5.1 mock regressions; real game-client layout and secure execution not verified.
+
 ## Version 1.16
 
 - Target Retail 12.1.7 (interface 120107); validated with mock regression tests, not in-game. Update existing Classic client interface values to their current builds.

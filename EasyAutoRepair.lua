@@ -11,6 +11,8 @@ EasyAutoRepair.ELVUI_ADDON_NAME = "ElvUI"
 EasyAutoRepair.POPUP_NAME = "EASYAUTOREPAIR_PROVIDER_SELECT"
 EasyAutoRepair.defaults = {
     enabled = true,
+    durabilityThreshold = 100,
+    personalCap = -1,
     provider = "easyautorepair",
     elvUIDetected = false,
     zygorDetected = false,
@@ -39,6 +41,10 @@ function EasyAutoRepair:InitializeDatabase()
         end
     end
 
+    local d=EasyAutoRepairDB.durabilityThreshold
+    if type(d)~="number" or d<0 or d>100 or d~=math.floor(d) then EasyAutoRepairDB.durabilityThreshold=100 end
+    local c=EasyAutoRepairDB.personalCap
+    if type(c)~="number" or c< -1 or c>1000000000 or c~=math.floor(c) then EasyAutoRepairDB.personalCap=-1 end
     if type(EasyAutoRepairDB.providerPromptSignatures) ~= "table" then
         EasyAutoRepairDB.providerPromptSignatures = {}
     end
@@ -83,6 +89,6 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 
     if event == "MERCHANT_SHOW" then
         EasyAutoRepair:MaybePromptForProviderSelection("merchant")
-        EasyAutoRepair:HandleMerchantShow()
+        if not (EasyVendorSuite and EasyVendorSuite:Enabled()) then EasyAutoRepair:HandleMerchantShow() end
     end
 end)

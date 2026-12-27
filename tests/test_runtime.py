@@ -319,7 +319,7 @@ class RuntimeTests(unittest.TestCase):
             Emit("UI_ERROR_MESSAGE", LE_GAME_ERR_GUILD_NOT_ENOUGH_MONEY)
             Advance(0.1)
             assert(#repairCalls == 2)
-            repairCost = 0
+            money, repairCost = 920, 0
             Emit("UPDATE_INVENTORY_DURABILITY")
             Advance(0.1)
             assert(messages[1]:find("Repaired with personal funds for 80", 1, true))
@@ -342,7 +342,7 @@ class RuntimeTests(unittest.TestCase):
             Emit("UPDATE_INVENTORY_DURABILITY")
             Advance(0.1)
             assert(#messages == 0)
-            repairCost = 0
+            money, repairCost = 900, 0
             Advance(0.1)
             assert(messages[1]:find("Repaired with personal funds", 1, true))
         ''')
@@ -445,7 +445,7 @@ class RuntimeTests(unittest.TestCase):
             assert(#messages == 1 and messages[1]:find("Guild covered 40", 1, true))
             Advance(1)
             assert(#messages == 1)
-            repairCost = 0
+            money, repairCost = 940, 0
             Emit("UPDATE_INVENTORY_DURABILITY")
             Advance(0.1)
             assert(messages[2]:find("Repaired with personal funds for 60", 1, true))
@@ -455,13 +455,43 @@ class RuntimeTests(unittest.TestCase):
         self.check('''
             delayedRepairs = true
             EasyAutoRepair:HandleMerchantShow()
-            repairCost = 50
+            money, repairCost = 950, 50
             Emit("UPDATE_INVENTORY_DURABILITY")
             Advance(0.1)
             assert(messages[1]:find("some repairs remain", 1, true))
             assert(#repairCalls == 1 and frames[2].OnUpdate == nil)
         ''')
 
+    def test_threshold_cap_and_repair_statistics(self):
+        self.check('''
+            SlashCmdList.EASYAUTOREPAIR("threshold 25")
+            GetInventoryItemDurability=function(slot) if slot==1 then return 50,100 end end
+            EasyAutoRepair:HandleMerchantShow();assert(#repairCalls==0)
+            GetInventoryItemDurability=function(slot) if slot==1 then return 20,100 end end
+            SlashCmdList.EASYAUTOREPAIR("cap 0.005")
+            EasyAutoRepair:HandleMerchantShow();assert(#repairCalls==0)
+            EasyAutoRepair:HandleMerchantClosed()
+            SlashCmdList.EASYAUTOREPAIR("cap off")
+            EasyAutoRepair:HandleMerchantShow();Advance(0.1)
+            assert(EasyAutoRepair.sessionPersonal==100 and EasyAutoRepair.sessionGuild==0)
+        ''')
+
+    def test_partial_guild_with_cap_blocks_personal_and_counts_guild_only(self):
+        self.check('''
+            guild,guildAllowed,guildPays=true,true,40
+            SlashCmdList.EASYAUTOREPAIR("cap 0")
+            EasyAutoRepair:HandleMerchantShow();Advance(0.1)
+            assert(#repairCalls==1 and EasyAutoRepair.sessionGuild==40 and EasyAutoRepair.sessionPersonal==0)
+        ''')
+
+    def test_money_mismatch_is_not_confirmed(self):
+        self.check('''
+            delayedRepairs=true
+            EasyAutoRepair:HandleMerchantShow()
+            repairCost=0;money=999
+            Emit("UPDATE_INVENTORY_DURABILITY");Advance(6)
+            assert(EasyAutoRepair.sessionPersonal==0 and #repairCalls==1)
+        ''')
     def test_secret_cost_capability_guard_skips_request(self):
         # A capability stub checks the guard, not WoW's actual secret semantics.
         self.check('''

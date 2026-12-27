@@ -2,7 +2,7 @@
 ## Title: Somora's EasyAutoRepair
 ## Notes: Automatically repairs your gear at vendors. Lets you prefer EasyAutoRepair, ElvUI, or Zygor.
 ## Author: Somora
-## Version: 1.16
+## Version: 1.17
 ## DefaultState: enabled
 ## SavedVariables: EasyAutoRepairDB
 
@@ -11,3 +11,5 @@ EasyAutoRepair_Providers.lua
 EasyAutoRepair_Repair.lua
 EasyAutoRepair_Popup.lua
 EasyAutoRepair_Commands.lua
+VendorSuite.lua
+SuiteIntegration.lua

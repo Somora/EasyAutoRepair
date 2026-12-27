@@ -1,157 +1,133 @@
 local addon = EasyAutoRepair
-
-local GetMoney = GetMoney
-local GetRepairAllCost = GetRepairAllCost
-local GetCoinTextureString = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetCoinTextureString
-local CanMerchantRepair = CanMerchantRepair
-local CanGuildBankRepair = CanGuildBankRepair
-local IsInGuild = IsInGuild
-local RepairAllItems = RepairAllItems
-local issecretvalue = issecretvalue
-
-local repairFrame = CreateFrame("Frame")
-local pendingRepair
-local merchantRepairStarted = false
-local RESULT_TIMEOUT = 5
-local CHECK_INTERVAL = 0.1
-
-local function IsReadableNumber(value)
-    return (not issecretvalue or not issecretvalue(value)) and type(value) == "number" and value >= 0
+local coin=(C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
+local repairFrame=CreateFrame("Frame")
+local pendingRepair,merchantRepairStarted,callback
+local visitPersonal,visitGuild=0,0
+addon.sessionPersonal,addon.sessionGuild=0,0
+local function number(v)
+    return (not issecretvalue or not issecretvalue(v)) and type(v)=="number" and v>=0 and v==v
 end
-
-function addon:CancelPendingRepair()
-    pendingRepair = nil
+local function clear()
+    pendingRepair=nil
     repairFrame:UnregisterAllEvents()
-    repairFrame:SetScript("OnUpdate", nil)
+    repairFrame:SetScript("OnUpdate",nil)
 end
-
+local function finish(ok)
+    clear()
+    local done=callback;callback=nil
+    if done then done(ok,visitPersonal,visitGuild) end
+end
+function addon:CancelPendingRepair() finish(not pendingRepair) end
 function addon:HandleMerchantClosed()
     self:CancelPendingRepair()
-    merchantRepairStarted = false
+    merchantRepairStarted=false;visitPersonal=0;visitGuild=0
 end
-
-local function BeginRepair(useGuild, cost)
-    -- Install the observer before the request; an event may arrive immediately.
-    pendingRepair = { useGuild = useGuild, cost = cost, elapsed = 0, checkElapsed = 0 }
+function addon:PrintStats()
+    self:Print("Confirmed this session: personal "..coin(self.sessionPersonal).."; guild "..coin(self.sessionGuild)..".")
+end
+local function begin(useGuild,cost)
+    local money=GetMoney()
+    if not number(money) then finish(false);return end
+    pendingRepair={useGuild=useGuild,cost=cost,money=money,elapsed=0,checkElapsed=0}
     repairFrame:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
     repairFrame:RegisterEvent("UI_ERROR_MESSAGE")
-    repairFrame:SetScript("OnUpdate", function(_, elapsed)
-        addon:UpdatePendingRepair(elapsed)
-    end)
-    RepairAllItems(useGuild)
+    repairFrame:SetScript("OnUpdate",function(_,dt) addon:UpdatePendingRepair(dt) end)
+    local ok=pcall(RepairAllItems,useGuild)
+    if not ok then addon:Print("Repair request unconfirmed. Check gear.");finish(false) end
 end
-
 function addon:TryRepairWithPlayerMoney(cost)
-    if pendingRepair or not IsReadableNumber(cost) or cost <= 0 then
-        return
+    if pendingRepair then return end
+    if not number(cost) then finish(false);return end
+    if cost<=0 then finish(true);return end
+    local money=GetMoney()
+    if not number(money) then finish(false);return end
+    if money<cost then self:Print("Not enough money to repair.");finish(true);return end
+    local cap=EasyAutoRepairDB.personalCap
+    if cap>=0 and cost>math.max(0,cap-visitPersonal) then
+        self:Print("Personal repair cap reached. No personal funds spent.");finish(true);return
     end
-
-    local money = GetMoney()
-    if not IsReadableNumber(money) then
-        return
-    end
-    if money < cost then
-        self:Print("Not enough money to repair.")
-        return
-    end
-
-    BeginRepair(false, cost)
+    begin(false,cost)
 end
-
-function addon:UpdatePendingRepair(elapsed)
-    local attempt = pendingRepair
-    if not attempt then
-        return
+function addon:UpdatePendingRepair(dt)
+    local a=pendingRepair
+    if not a then return end
+    if not EasyAutoRepairDB.enabled or EasyAutoRepairDB.provider~=self.PROVIDER_EAR or
+       not CanMerchantRepair() or (InCombatLockdown and InCombatLockdown()) or self:IsProviderConfigurationOutOfSync() or (callback and EasyVendorSuite and EasyVendorSuite:ExternalRisk()) then
+        finish(false);return
     end
-    if not EasyAutoRepairDB.enabled or EasyAutoRepairDB.provider ~= self.PROVIDER_EAR or not CanMerchantRepair() then
-        self:CancelPendingRepair()
-        return
-    end
-
-    attempt.elapsed = attempt.elapsed + elapsed
-    attempt.checkElapsed = attempt.checkElapsed + elapsed
-    if attempt.checkElapsed < CHECK_INTERVAL then
-        return
-    end
-    attempt.checkElapsed = 0
-
-    -- An unchanged quote, money event, or elapsed time is not a guild failure.
-    -- Only a durability update with a lower quote confirms a repair result.
-    if attempt.durabilityUpdated or attempt.guildRejected then
-        local remainingCost = GetRepairAllCost()
-        if IsReadableNumber(remainingCost) then
-            if attempt.durabilityUpdated and remainingCost < attempt.cost then
-                local repairedCost = attempt.cost - remainingCost
-                self:CancelPendingRepair()
-                if attempt.useGuild then
-                    if remainingCost == 0 then
-                        self:Print("Repaired with guild funds.")
-                    else
-                        self:Print("Guild covered " .. GetCoinTextureString(repairedCost) .. ".")
-                        self:TryRepairWithPlayerMoney(remainingCost)
-                    end
-                elseif remainingCost == 0 then
-                    self:Print("Repaired with personal funds for " .. GetCoinTextureString(repairedCost) .. ".")
+    a.elapsed=a.elapsed+dt;a.checkElapsed=a.checkElapsed+dt
+    if a.checkElapsed<0.1 then return end
+    a.checkElapsed=0
+    if a.durabilityUpdated or a.guildRejected then
+        local remaining=GetRepairAllCost()
+        local money=GetMoney()
+        if number(remaining) and number(money) then
+            local cost=a.cost-remaining
+            if a.durabilityUpdated and cost>0 and money==a.money-(a.useGuild and 0 or cost) then
+                clear()
+                if a.useGuild then
+                    visitGuild=visitGuild+cost;self.sessionGuild=self.sessionGuild+cost
+                    if remaining==0 then self:Print("Repaired with guild funds.");finish(true)
+                    else self:Print("Guild covered "..coin(cost)..".");self:TryRepairWithPlayerMoney(remaining) end
                 else
-                    self:Print("Personal funds covered " .. GetCoinTextureString(repairedCost) .. "; some repairs remain.")
+                    visitPersonal=visitPersonal+cost;self.sessionPersonal=self.sessionPersonal+cost
+                    if remaining==0 then self:Print("Repaired with personal funds for "..coin(cost)..".")
+                    else self:Print("Personal funds covered "..coin(cost).."; some repairs remain.") end
+                    finish(true)
                 end
                 return
-            elseif attempt.guildRejected then
-                -- A known refusal ends the guild request. Re-read the quote
-                -- before making the single permitted personal-funds attempt.
-                self:CancelPendingRepair()
-                self:TryRepairWithPlayerMoney(remainingCost)
-                return
+            elseif a.guildRejected and money==a.money then
+                clear();self:TryRepairWithPlayerMoney(remaining);return
             end
         end
     end
-
-    if attempt.elapsed >= RESULT_TIMEOUT then
-        self:CancelPendingRepair()
-        self:Print("Repair result was not confirmed. Please check your gear.")
-    end
+    if a.elapsed>=5 then self:Print("Repair result was not confirmed. Please check your gear.");finish(false) end
 end
-
-repairFrame:SetScript("OnEvent", function(_, event, errorType)
-    local attempt = pendingRepair
-    if not attempt then
-        return
-    end
-    if event == "UPDATE_INVENTORY_DURABILITY" then
-        attempt.durabilityUpdated = true
-    elseif event == "UI_ERROR_MESSAGE" then
-        if issecretvalue and issecretvalue(errorType) then
-            return
-        end
-        local guildShortage = LE_GAME_ERR_GUILD_NOT_ENOUGH_MONEY
-        local personalShortage = LE_GAME_ERR_NOT_ENOUGH_MONEY
-        if attempt.useGuild and ((guildShortage and errorType == guildShortage) or (personalShortage and errorType == personalShortage)) then
-            attempt.guildRejected = true
-        elseif not attempt.useGuild and personalShortage and errorType == personalShortage then
-            addon:CancelPendingRepair()
-            addon:Print("Not enough money to repair.")
+repairFrame:SetScript("OnEvent",function(_,event,errorType)
+    local a=pendingRepair
+    if not a then return end
+    if event=="UPDATE_INVENTORY_DURABILITY" then a.durabilityUpdated=true
+    elseif event=="UI_ERROR_MESSAGE" then
+        if issecretvalue and issecretvalue(errorType) then return end
+        local guildError=LE_GAME_ERR_GUILD_NOT_ENOUGH_MONEY
+        local personalError=LE_GAME_ERR_NOT_ENOUGH_MONEY
+        if a.useGuild and ((guildError and errorType==guildError) or (personalError and errorType==personalError)) then a.guildRejected=true
+        elseif not a.useGuild and personalError and errorType==personalError then
+            addon:Print("Not enough money to repair.");finish(false)
         end
     end
 end)
-
-function addon:HandleMerchantShow()
-    if merchantRepairStarted or pendingRepair or not EasyAutoRepairDB.enabled
-        or EasyAutoRepairDB.provider ~= self.PROVIDER_EAR or not CanMerchantRepair() then
-        return
+local function needsRepair(threshold)
+    -- 100 preserves historical behavior, including repairable equipment in bags.
+    if threshold==100 then return true end
+    if type(GetInventoryItemDurability)~="function" then return nil end
+    local any=false;local low=false
+    for slot=1,19 do
+        local ok,current,maximum=pcall(GetInventoryItemDurability,slot)
+        if not ok then return nil end
+        if current~=nil or maximum~=nil then
+            if not number(current) or not number(maximum) or maximum<=0 then return nil end
+            any=true
+            if current*100<=maximum*threshold then low=true end
+        end
     end
-
-    local totalCost, canRepair = GetRepairAllCost()
-    if (issecretvalue and issecretvalue(canRepair)) or not IsReadableNumber(totalCost) then
-        return
+    if not any then return false end
+    return low
+end
+function addon:HandleMerchantShow(done)
+    if merchantRepairStarted or pendingRepair then if done then done(false,0,0) end;return end
+    callback=done
+    if not EasyAutoRepairDB.enabled or EasyAutoRepairDB.provider~=self.PROVIDER_EAR or not CanMerchantRepair() then finish(true);return end
+    if self:IsProviderConfigurationOutOfSync() or (InCombatLockdown and InCombatLockdown()) then finish(false);return end
+    local total,could=GetRepairAllCost()
+    if (issecretvalue and issecretvalue(could)) or not number(total) then finish(false);return end
+    if not could or total<=0 then finish(true);return end
+    local needed=needsRepair(EasyAutoRepairDB.durabilityThreshold)
+    if needed~=true then
+        if needed==nil then self:Print("Durability unavailable; no repair attempted.") end
+        finish(needed~=nil);return
     end
-    if not canRepair or totalCost <= 0 then
-        return
-    end
-
-    merchantRepairStarted = true
-    if type(CanGuildBankRepair) == "function" and IsInGuild() and CanGuildBankRepair() then
-        BeginRepair(true, totalCost)
-    else
-        self:TryRepairWithPlayerMoney(totalCost)
-    end
+    merchantRepairStarted=true
+    if type(CanGuildBankRepair)=="function" and IsInGuild() and CanGuildBankRepair() then begin(true,total)
+    else self:TryRepairWithPlayerMoney(total) end
 end
